@@ -2,6 +2,14 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import "./puzzlegrid.css";
 import sampleMovie from "../../data/sampleMovie.json";
 
+function CheckIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
 // contract: accepts optional `movie` prop. If not provided, falls back to sampleMovie.
 // grid positions (row,col) -> index mapping:
 // 0 -> (0,0) maleLead initial
@@ -24,7 +32,6 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
     const tt = tileTimeouts.current;
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
-      // clear any per-tile timeouts captured at mount
       Object.values(tt || {}).forEach((t) => t && clearTimeout(t));
     };
   }, []);
@@ -46,7 +53,7 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
   }, [tileLocked, confettiPlayed, onAllFound]);
 
   const fireConfetti = (count = 40) => {
-    const colors = ["#ff5e5e", "#ffd54f", "#66d9ff", "#8affc1", "#c78cff"];
+    const colors = ["#FBBF24", "#16A34A", "#DC2626", "#2563EB", "#F97316"];
     const container = containerRef.current || document.body;
     const pieces = [];
     for (let i = 0; i < count; i++) {
@@ -58,7 +65,6 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
       el.style.opacity = `${0.9 + Math.random() * 0.1}`;
       container.appendChild(el);
       pieces.push(el);
-      // remove after animation
       setTimeout(() => {
         try { el.remove(); } catch (e) {}
       }, 2200 + Math.random() * 800);
@@ -75,13 +81,11 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
 
   // Reset grid state when the movie prop changes (new puzzle)
   useEffect(() => {
-    // reset locks, statuses, selections and confetti when a new movie is supplied
     setTileLocked([false, false, false, false]);
     setTileStatus([null, null, null, null]);
     setSelectedCells([]);
     setAnswerText("");
     setConfettiPlayed(false);
-    // clear any outstanding timeouts
     Object.values(tileTimeouts.current || {}).forEach((t) => t && clearTimeout(t));
     tileTimeouts.current = {};
   }, [activeMovie && JSON.stringify([activeMovie.title, activeMovie.maleLead, activeMovie.femaleLead, (activeMovie.songs && activeMovie.songs[0]) || ''])]);
@@ -96,12 +100,10 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
     if (Array.isArray(activeMovie.songs) && activeMovie.songs.length > 0) {
       song = safe(activeMovie.songs[0]);
     } else {
-      // fallback to musicDirector or '?' if no songs
       song = safe(activeMovie.musicDirector || "?");
     }
 
     const firstLetter = (str) => {
-      // find first alphabetical / non-space char
       const m = str.match(/[A-Za-z0-9]/);
       return m ? m[0].toUpperCase() : str.charAt(0).toUpperCase() || "?";
     };
@@ -110,13 +112,10 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
   }, [activeMovie]);
 
   const handleCellClick = (index) => {
-    // don't allow toggling locked tiles
     if (tileLocked[index]) return;
 
     setSelectedCells((prev) => {
-      // single-select behavior: clicking a tile selects it exclusively; clicking again deselects
       const next = prev.includes(index) ? prev.filter((i) => i !== index) : [index];
-      // focus input if a cell becomes selected, blur if none selected
       setTimeout(() => {
         if (next.length > 0) {
           inputRef.current?.focus();
@@ -129,17 +128,17 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
   };
 
   const labels = ["Male Lead", "Female Lead", "Movie Title", "Song"];
+  const solvedCount = tileLocked.filter(Boolean).length;
 
   const handleSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (selectedCells.length === 0) return;
     if (!answerText || answerText.trim().length === 0) return;
 
-    // Validate guess against selected cell initials: only allow guesses starting with that letter(s)
     const allowedLetters = selectedCells.map((i) => initials[i]).filter(Boolean).map((c) => c.toLowerCase());
     const guessFirst = answerText.trim().charAt(0).toLowerCase();
     if (!allowedLetters.includes(guessFirst)) {
-      showToast("Wrong. try again.");
+      showToast(`Must start with "${allowedLetters.map((l) => l.toUpperCase()).join(", ")}"`);
       return;
     }
 
@@ -149,15 +148,12 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
       movie: activeMovie,
     };
 
-    // For each selected tile, validate full answer against that tile's data and show success/fail
     const normalize = (s) => (s && String(s).trim().toLowerCase()) || "";
     const guessNorm = normalize(answerText);
     const guessTokens = answerText.trim().split(/\s+/).filter(Boolean);
     const base = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
 
-    // iterate selected cells sequentially to allow async fetch per tile
     for (const idx of selectedCells) {
-      // skip tiles which are already locked (already correctly answered)
       if (tileLocked[idx]) continue;
       let actual = "";
       switch (idx) {
@@ -178,34 +174,27 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
           actual = "";
       }
 
-      // direct full match
       const okFull = normalize(actual) === guessNorm;
       let ok = okFull;
 
-      // If not an exact full match, but user entered only a single token (first name),
-      // and this tile refers to maleLead/femaleLead, then allow if that first name is unique across dataset.
       if (!ok && guessTokens.length === 1 && (idx === 0 || idx === 1)) {
-        const guessFirst = guessTokens[0].toLowerCase();
+        const guessFirstToken = guessTokens[0].toLowerCase();
         const actualFirst = (String(actual || '').split(/\s+/)[0] || '').toLowerCase();
-        if (guessFirst === actualFirst) {
+        if (guessFirstToken === actualFirst) {
           try {
-            const res = await fetch(`${base}/api/first-name-count?field=${idx===0? 'maleLead':'femaleLead'}&name=${encodeURIComponent(guessFirst)}`);
+            const res = await fetch(`${base}/api/first-name-count?field=${idx===0? 'maleLead':'femaleLead'}&name=${encodeURIComponent(guessFirstToken)}`);
             if (res.ok) {
               const j = await res.json();
               const count = Number(j && j.count) || 0;
               if (count === 1) ok = true;
             }
           } catch (err) {
-            // network error: fall back to strict matching
             console.warn('first-name-count lookup failed', err);
           }
         }
       }
 
-      const okResult = ok;
-
-      if (okResult) {
-        // mark tile permanently locked (correct)
+      if (ok) {
         setTileLocked((prev) => {
           const c = [...prev];
           c[idx] = true;
@@ -216,17 +205,14 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
           copy[idx] = "success";
           return copy;
         });
-        // remove this tile from selectedCells so it's not editable further
         setSelectedCells((prev) => prev.filter((i) => i !== idx));
       } else {
-        // transient fail
         setTileStatus((prev) => {
           const copy = [...prev];
           copy[idx] = "fail";
           return copy;
         });
 
-        // clear previous timeouts for this tile
         if (tileTimeouts.current[idx]) clearTimeout(tileTimeouts.current[idx]);
         tileTimeouts.current[idx] = setTimeout(() => {
           setTileStatus((prev) => {
@@ -234,7 +220,7 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
             copy[idx] = null;
             return copy;
           });
-        }, 1000);
+        }, 900);
       }
     }
 
@@ -244,40 +230,66 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
       } catch (err) {
         console.error("onSubmitGuess handler threw:", err);
       }
-    } else {
-      // default behaviour: log to console
-      console.info("Guess submitted:", payload);
     }
 
-    // Clear input but keep the selection (so user can submit again if desired)
     setAnswerText("");
-    // return focus to input for quick subsequent guesses
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
+  const activeLabel = selectedCells.length === 1 ? labels[selectedCells[0]] : null;
+
   return (
     <div className="puzzle-container" ref={containerRef}>
-      <div className="grid grid-2x2">
-        {initials.map((letter, i) => (
-          <div
-            key={i}
-            role="button"
-            tabIndex={0}
-            className={`cell ${selectedCells.includes(i) ? "active" : ""} ${tileStatus[i] ? tileStatus[i] : ""} ${tileLocked[i] ? "locked" : ""}`}
-            onClick={() => handleCellClick(i)}
-            onKeyPress={(e) => e.key === "Enter" && handleCellClick(i)}
-            title={labels[i]}
-          >
-            <div className="cell-inner">
-              {/* show initials by default; selection still toggles highlight */}
-              <span className="initial">{letter}</span>
-            </div>
-          </div>
-        ))}
+      <div className="puzzle-progress" aria-live="polite">
+        <span className="progress-count">{solvedCount} / 4 solved</span>
+        <div className="progress-dots" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={`progress-dot${tileLocked[i] ? " done" : ""}`} />
+          ))}
+        </div>
       </div>
-      {/* Answer box: enabled only when at least one tile is selected */}
+
+      <div className="grid grid-2x2">
+        {initials.map((letter, i) => {
+          const isSelected = selectedCells.includes(i);
+          const isLocked = tileLocked[i];
+          const status = tileStatus[i];
+
+          return (
+            <div
+              key={i}
+              role="button"
+              tabIndex={isLocked ? -1 : 0}
+              aria-pressed={isSelected}
+              aria-disabled={isLocked}
+              aria-label={`${labels[i]} starting with ${letter}${isLocked ? " (solved)" : ""}`}
+              className={`cell ${isSelected ? "active" : ""} ${status || ""} ${isLocked ? "locked" : ""}`}
+              onClick={() => handleCellClick(i)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleCellClick(i);
+                }
+              }}
+            >
+              {isLocked && (
+                <span className="cell-check" aria-hidden="true">
+                  <CheckIcon />
+                </span>
+              )}
+              <div className="cell-inner">
+                <span className="initial">{letter}</span>
+              </div>
+              <span className="cell-label">{labels[i]}</span>
+            </div>
+          );
+        })}
+      </div>
+
       <form className="answer-wrapper" onSubmit={handleSubmit} aria-label="Submit answer">
-        <label htmlFor="answer-input" className="visually-hidden">Type your guess</label>
+        <label htmlFor="answer-input" className="visually-hidden">
+          {activeLabel ? `Guess ${activeLabel}` : "Select a tile to enable typing"}
+        </label>
         <div className="answer-field">
           {toast ? <div className="puzzle-toast" role="status">{toast}</div> : null}
           <input
@@ -285,7 +297,11 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
             ref={inputRef}
             className="answer-input"
             type="text"
-            placeholder={selectedCells.length > 0 ? "Type your answer here..." : "Select a tile to enable typing"}
+            placeholder={
+              activeLabel
+                ? `Guess ${activeLabel} (starts with ${initials[selectedCells[0]]})...`
+                : "Tap any tile above to guess"
+            }
             value={answerText}
             onChange={(e) => setAnswerText(e.target.value)}
             disabled={selectedCells.length === 0}
