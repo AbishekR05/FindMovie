@@ -1,26 +1,34 @@
-Admin area
-===========
+# FindMovie Admin
 
-This folder contains a small, self-contained admin service scaffold separate from the main `backend/` and `frontend/` apps in the repo. It's intended to host tools for privileged operators (admins) to inspect rooms and chat messages stored in MongoDB.
+Self-contained admin service and dashboard, separate from the main `backend/` and `frontend/` apps, for inspecting rooms and chat messages persisted in MongoDB.
 
-Structure
-- admin/backend  — small Express server that talks directly to MongoDB and exposes admin-only endpoints.
-- admin/frontend — (placeholder) where a dedicated admin frontend app could live if you want it separate from the regular front-end.
+## Structure
 
-Security
-- Admin endpoints are protected by an environment variable ADMIN_TOKEN. Do not commit that token to source control.
-- When deploying, always put this service behind authentication (VPN, firewall, or proper auth middleware).
+- `admin/backend/` — Express + MongoDB server (`server.js`, default port `5000`) exposing read-only admin endpoints.
+- `admin/frontend/` — Static HTML/CSS/JS dashboard (`index.html`, `admin.js`, `styles.css`) for viewing rooms and their chat history.
 
-Quick start (backend)
-1. Set environment variables (PowerShell example):
-   $env:MONGODB_URI = 'your-mongodb-uri'
-   $env:ADMIN_TOKEN = 'a-strong-secret'
-2. From this folder run the server: node admin/backend/server.js
-<!-- No-op placeholder to ensure README updated -->
-3. Endpoints:
-   GET /api/admin/rooms
-   GET /api/admin/rooms/:roomId/messages
+## Environment Variables (`admin/backend/.env`)
 
-Notes
-- This is a small scaffold to get started. You can adapt it to reuse the main project's `db.js` module or plug it into an existing admin UI in `frontend/`.
-- Consider adding logging, rate-limiting and stronger auth before exposing this to the public internet.
+- `MONGODB_URI` — MongoDB connection string (required for room/message endpoints).
+- `MONGODB_DBNAME` — Database name (defaults to `findmovie`).
+- `ADMIN_TOKEN` — Shared secret required to access protected `/api/admin/*` routes. Do not commit this token to source control.
+- `ADMIN_PORT` — Port for the admin server (defaults to `5000`).
+
+## Running the Admin Backend
+
+```bash
+cd admin/backend
+npm install
+npm start
+```
+
+## Endpoints
+
+- `GET /api/admin/health` — Public health check returning configuration and MongoDB connection status.
+- `GET /api/admin/rooms` — Lists all persisted rooms (`roomId`, `users`, `createdAt`, `messagesCount`, `host`).
+- `GET /api/admin/rooms/:roomId/messages` — Returns the `messages` array for a specific room.
+
+Authentication for `/api/admin/rooms*` accepts `ADMIN_TOKEN` via:
+- `Authorization: Bearer <token>` header
+- `x-admin-token` header
+- `?adminToken=<token>` query parameter

@@ -1,7 +1,10 @@
-This folder is a placeholder for a dedicated admin frontend application.
+# FindMovie Admin Frontend
 
-You can either:
-- Reuse the existing admin React component under the main `frontend/` app (recommended for simplicity), or
-- Create a separate frontend app here (e.g., `create-react-app`) that talks to the admin backend (see `admin/backend/server.js`).
+Lightweight static dashboard (`index.html`, `admin.js`, `styles.css`) for inspecting MongoDB rooms and chat messages served by `admin/backend/server.js`.
 
-If you create a separate app, set `REACT_APP_ADMIN_API` pointing at the admin backend URL and use `x-admin-token` header to authenticate requests.
+## Usage
+
+1. Start the admin backend (`cd admin/backend && npm start`, listening on `http://localhost:5000` by default).
+2. Open `admin/frontend/index.html` in your browser (or serve the `admin/frontend` directory over HTTP).
+3. Enter the **API URL** (defaults to `window.ADMIN_API_URL` or `http://localhost:5000`) and your **Admin Token** (`ADMIN_TOKEN`), then click **Load Rooms** (or press `Enter`).
+4. Click any room in the list to inspect its stored chat messages.
