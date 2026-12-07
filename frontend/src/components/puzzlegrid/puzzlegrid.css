@@ -67,28 +67,28 @@
 }
 
 .cell:hover:not(.locked) {
-  background-color: #FFFBEB;
+  background-color: var(--cell-hover);
   transform: translateY(-2px);
-  box-shadow: 0 6px 0 var(--border-strong);
+  box-shadow: 0 6px 0 var(--lip-color);
 }
 
 .cell:active:not(.locked) {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 var(--border-strong);
+  box-shadow: 0 2px 0 var(--lip-color);
 }
 
 .cell.active {
   background-color: var(--accent);
   color: var(--accent-ink);
   transform: translateY(-2px);
-  box-shadow: 0 6px 0 var(--border-strong);
+  box-shadow: 0 6px 0 var(--lip-color);
 }
 
 .cell.success,
 .cell.locked {
   background-color: var(--success-bg);
   border-color: var(--success);
-  color: #14532D;
+  color: var(--success-ink);
   box-shadow: 0 4px 0 var(--success);
   cursor: default;
 }
@@ -101,7 +101,7 @@
 .cell.fail {
   background-color: var(--danger-bg);
   border-color: var(--danger);
-  color: #7F1D1D;
+  color: var(--danger-ink);
   box-shadow: 0 4px 0 var(--danger);
   animation: tile-shake 280ms ease;
 }

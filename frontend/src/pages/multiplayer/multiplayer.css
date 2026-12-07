@@ -132,21 +132,21 @@
 
 .conn-pill.status-connected {
   background: var(--success-bg);
-  color: #15803D;
-  border-color: rgba(22, 163, 74, 0.25);
+  color: var(--success-ink);
+  border-color: rgba(34, 197, 94, 0.3);
 }
 
 .conn-pill.status-connecting {
-  background: #FEF3C7;
-  color: #B45309;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   border-color: rgba(245, 158, 11, 0.3);
 }
 
 .conn-pill.status-error,
 .conn-pill.status-disconnected {
   background: var(--danger-bg);
-  color: var(--danger);
-  border-color: rgba(220, 38, 38, 0.25);
+  color: var(--danger-ink);
+  border-color: rgba(239, 68, 68, 0.3);
 }
 
 /* Room Top Bar */
@@ -258,7 +258,7 @@
 }
 
 .player.me {
-  background: #FFFBEB;
+  background: var(--cell-hover);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
@@ -352,13 +352,13 @@
 
 .voice-pill.live {
   background: var(--success-bg);
-  color: #15803D;
-  border-color: rgba(22, 163, 74, 0.25);
+  color: var(--success-ink);
+  border-color: rgba(34, 197, 94, 0.3);
 }
 
 .voice-pill.muted {
-  background: #FEF3C7;
-  color: #B45309;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   border-color: rgba(245, 158, 11, 0.3);
 }
 
@@ -380,7 +380,8 @@
 }
 
 .voice-ctrl-btn.is-muted {
-  background: #FEF3C7;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .voice-leave-btn {
@@ -435,7 +436,7 @@
 }
 
 .message.self {
-  background: #FEF3C7;
+  background: var(--warn-bg);
   border: 1px solid rgba(245, 158, 11, 0.3);
   align-self: flex-end;
 }
@@ -483,6 +484,7 @@
   border-radius: 10px;
   border: 1.5px solid var(--border);
   background: var(--surface);
+  color: var(--ink);
   font-size: 14px;
   outline: none;
 }

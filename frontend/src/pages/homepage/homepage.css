@@ -62,7 +62,7 @@
   background: var(--surface);
   border: 2px solid var(--border-strong);
   border-radius: 20px;
-  box-shadow: 0 6px 0 var(--border-strong);
+  box-shadow: 0 6px 0 var(--lip-color);
   overflow: hidden;
 }
 
@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
-  background: var(--ink);
+  background: var(--ticket-head-bg);
   color: #FFFFFF;
 }
 
@@ -228,7 +228,7 @@
   border: 1.5px solid var(--border-strong);
   border-radius: 18px;
   padding: 22px;
-  box-shadow: 0 4px 0 var(--border-strong);
+  box-shadow: 0 4px 0 var(--lip-color);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -238,13 +238,13 @@
 
 .mode-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 0 var(--border-strong);
-  background: #FFFDF8;
+  box-shadow: 0 6px 0 var(--lip-color);
+  background: var(--surface-hover);
 }
 
 .mode-card:active {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 var(--border-strong);
+  box-shadow: 0 2px 0 var(--lip-color);
 }
 
 .mode-icon {

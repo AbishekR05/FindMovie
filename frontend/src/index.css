@@ -2,24 +2,60 @@
   --bg: #FAF7F2;
   --surface: #FFFFFF;
   --surface-muted: #F3EFE6;
+  --surface-hover: #FFFDF8;
+  --header-bg: rgba(255, 255, 255, 0.92);
   --ink: #18181B;
   --ink-muted: #52525B;
   --border: #E4DFD5;
   --border-strong: #18181B;
+  --lip-color: #18181B;
   --accent: #FBBF24;
   --accent-hover: #F59E0B;
   --accent-ink: #271A00;
   --success: #16A34A;
   --success-bg: #DCFCE7;
+  --success-ink: #14532D;
   --danger: #DC2626;
   --danger-bg: #FEE2E2;
+  --danger-ink: #7F1D1D;
+  --warn-bg: #FEF3C7;
+  --warn-ink: #B45309;
+  --cell-hover: #FFFBEB;
+  --ticket-head-bg: #18181B;
   --font-display: 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
   --shadow-card: 0 2px 10px rgba(24, 24, 27, 0.05);
-  --shadow-tile: 0 4px 0 #18181B;
+  --shadow-tile: 0 4px 0 var(--lip-color);
+}
+
+[data-theme="dark"] {
+  --bg: #111115;
+  --surface: #1A1A21;
+  --surface-muted: #24242D;
+  --surface-hover: #21212A;
+  --header-bg: rgba(26, 26, 33, 0.9);
+  --ink: #F4F4F5;
+  --ink-muted: #A1A1AA;
+  --border: #2E2E3A;
+  --border-strong: #4A4A5A;
+  --lip-color: #09090C;
+  --accent: #FBBF24;
+  --accent-hover: #F59E0B;
+  --accent-ink: #18181B;
+  --success: #22C55E;
+  --success-bg: #132F20;
+  --success-ink: #BBF7D0;
+  --danger: #EF4444;
+  --danger-bg: #3A1518;
+  --danger-ink: #FECACA;
+  --warn-bg: #382B10;
+  --warn-ink: #FCD34D;
+  --cell-hover: #25231C;
+  --ticket-head-bg: #0B0B0F;
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
 *,
@@ -36,6 +72,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 h1, h2, h3, h4 {
@@ -78,7 +115,7 @@ select:focus-visible,
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--header-bg);
   backdrop-filter: blur(8px);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
@@ -113,7 +150,7 @@ select:focus-visible,
   background: var(--accent);
   color: var(--accent-ink);
   border: 1.5px solid var(--border-strong);
-  box-shadow: 0 2px 0 var(--border-strong);
+  box-shadow: 0 2px 0 var(--lip-color);
 }
 
 .site-nav {
@@ -140,9 +177,28 @@ select:focus-visible,
 }
 
 .nav-link.active {
-  color: var(--ink);
+  color: var(--accent-ink);
   background: var(--accent);
   border-color: var(--border-strong);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.theme-toggle:hover {
+  border-color: var(--ink-muted);
+  background: var(--surface);
 }
 
 /* Shared Buttons */
@@ -154,7 +210,7 @@ select:focus-visible,
   background: var(--accent);
   color: var(--accent-ink);
   border: 1.5px solid var(--border-strong);
-  box-shadow: 0 3px 0 var(--border-strong);
+  box-shadow: 0 3px 0 var(--lip-color);
   border-radius: var(--radius-md);
   padding: 10px 18px;
   font-weight: 800;
@@ -169,7 +225,7 @@ select:focus-visible,
 
 .btn-primary:active:not(:disabled) {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--border-strong);
+  box-shadow: 0 1px 0 var(--lip-color);
 }
 
 .btn-primary:disabled {
@@ -186,7 +242,7 @@ select:focus-visible,
   background: var(--surface);
   color: var(--ink);
   border: 1.5px solid var(--border-strong);
-  box-shadow: 0 3px 0 var(--border-strong);
+  box-shadow: 0 3px 0 var(--lip-color);
   border-radius: var(--radius-md);
   padding: 10px 18px;
   font-weight: 800;
@@ -201,7 +257,7 @@ select:focus-visible,
 
 .btn-secondary:active:not(:disabled) {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--border-strong);
+  box-shadow: 0 1px 0 var(--lip-color);
 }
 
 .btn-secondary:disabled {
@@ -292,6 +348,11 @@ select:focus-visible,
   cursor: pointer;
 }
 
+[data-theme="dark"] .filter-select {
+  background: var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%23F4F4F5' d='M6 8L0 0h12z'/></svg>") no-repeat right 10px center;
+  background-size: 10px 7px;
+}
+
 .movie-stage-card {
   background: var(--surface);
   border: 1.5px solid var(--border);
@@ -347,8 +408,8 @@ select:focus-visible,
 
 .error-banner {
   background: var(--danger-bg);
-  color: var(--danger);
-  border: 1px solid rgba(220, 38, 38, 0.25);
+  color: var(--danger-ink);
+  border: 1px solid rgba(220, 38, 38, 0.3);
   border-radius: var(--radius-sm);
   padding: 10px 14px;
   font-size: 14px;
