@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import PuzzleGrid from "../components/puzzlegrid/puzzlegrid";
+import { getRandomOfflineMovie } from "../utils/offlineMovies";
 
 function RefreshIcon() {
   return (
@@ -12,80 +13,57 @@ function RefreshIcon() {
   );
 }
 
+function getApiBase() {
+  const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "localhost";
+  return process.env.REACT_APP_SOCKET_URL || `http://${host}:4000`;
+}
+
 const SinglePlayer = () => {
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [difficulty, setDifficulty] = useState("all"); // all | easy | medium | difficult
   const [peekAnswer, setPeekAnswer] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    const base = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
-
-    const fetchMovie = async () => {
-      setLoading(true);
-      setError(null);
-      setPeekAnswer(false);
-      try {
-        const q = difficulty && difficulty !== "all" ? `?difficulty=${encodeURIComponent(difficulty)}` : "";
-        const res = await fetch(`${base}/api/movies/random${q}`);
-        const ct = res.headers.get("content-type") || "";
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(`HTTP ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
-        }
-        if (!ct.includes("application/json")) {
-          const text = await res.text();
-          throw new Error(`non_json_response: ${text.slice(0, 200)}`);
-        }
-        const data = await res.json();
-        if (!mounted) return;
-        if (data && data.movie) setMovie(data.movie);
-        else setError("no_movie_returned");
-      } catch (err) {
-        console.error("fetch movie failed", err);
-        if (mounted) setError(err && err.message ? err.message : String(err));
-      } finally {
-        if (mounted) setLoading(false);
+  const loadMovie = useCallback(async (diff) => {
+    const base = getApiBase();
+    setLoading(true);
+    setPeekAnswer(false);
+    try {
+      const q = diff && diff !== "all" ? `?difficulty=${encodeURIComponent(diff)}` : "";
+      const res = await fetch(`${base}/api/movies/random${q}`);
+      const ct = res.headers.get("content-type") || "";
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`HTTP ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
       }
-    };
+      if (!ct.includes("application/json")) {
+        const text = await res.text();
+        throw new Error(`non_json_response: ${text.slice(0, 200)}`);
+      }
+      const data = await res.json();
+      if (data && data.movie) {
+        setMovie(data.movie);
+        setOfflineMode(false);
+        return;
+      }
+      throw new Error("no_movie_returned");
+    } catch (err) {
+      console.warn("Backend unreachable, using offline movie catalog:", err && err.message ? err.message : err);
+      const fallback = await getRandomOfflineMovie(diff);
+      setMovie(fallback);
+      setOfflineMode(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    fetchMovie();
-
-    return () => {
-      mounted = false;
-    };
-  }, [difficulty]);
+  useEffect(() => {
+    loadMovie(difficulty);
+  }, [difficulty, loadMovie]);
 
   const handleRefresh = () => {
-    const base = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
-    setLoading(true);
-    setError(null);
-    setPeekAnswer(false);
-    const q = difficulty && difficulty !== "all" ? `?difficulty=${encodeURIComponent(difficulty)}` : "";
-    fetch(`${base}/api/movies/random${q}`)
-      .then(async (res) => {
-        const ct = res.headers.get("content-type") || "";
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(`HTTP ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
-        }
-        if (!ct.includes("application/json")) {
-          const text = await res.text();
-          throw new Error(`non_json_response: ${text.slice(0, 200)}`);
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (data && data.movie) setMovie(data.movie);
-        else setError("no_movie_returned");
-      })
-      .catch((err) => {
-        console.error("fetch movie failed", err);
-        setError(err && err.message ? err.message : String(err));
-      })
-      .finally(() => setLoading(false));
+    loadMovie(difficulty);
   };
 
   return (
@@ -118,16 +96,12 @@ const SinglePlayer = () => {
       </div>
 
       <section className="movie-stage-card">
-        {loading ? (
+        {loading || !movie ? (
           <div className="loading-state">Loading puzzle…</div>
-        ) : error ? (
-          <div>
-            <div className="error-banner">Could not reach server ({String(error)}). Playing offline sample.</div>
-            <PuzzleGrid />
-          </div>
         ) : (
           <div>
             <div className="movie-meta-row">
+              {offlineMode ? <span className="meta-pill">Offline Catalog</span> : null}
               {movie.year ? <span className="meta-pill">Year: {movie.year}</span> : null}
               <span className="meta-pill">Difficulty: {movie.difficulty || "standard"}</span>
               <button

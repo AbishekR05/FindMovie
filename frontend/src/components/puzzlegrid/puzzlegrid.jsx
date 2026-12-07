@@ -151,7 +151,8 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
     const normalize = (s) => (s && String(s).trim().toLowerCase()) || "";
     const guessNorm = normalize(answerText);
     const guessTokens = answerText.trim().split(/\s+/).filter(Boolean);
-    const base = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
+    const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "localhost";
+    const base = process.env.REACT_APP_SOCKET_URL || `http://${host}:4000`;
 
     for (const idx of selectedCells) {
       if (tileLocked[idx]) continue;
