@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
 import PuzzleGrid from "../../components/puzzlegrid/puzzlegrid";
+import DifficultySelect from "../../components/difficultyselect/DifficultySelect";
 import VoiceChat from "../../components/voicechat";
 import "./multiplayer.css";
 
@@ -331,17 +332,11 @@ export default function Multiplayer() {
 
             <div className="filter-bar">
               <label htmlFor="mp-difficulty" className="visually-hidden">Difficulty</label>
-              <select
+              <DifficultySelect
                 id="mp-difficulty"
-                className="filter-select"
                 value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value)}
-              >
-                <option value="all">All Levels</option>
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="difficult">Difficult</option>
-              </select>
+                onChange={setDifficulty}
+              />
               <button
                 type="button"
                 className="btn-secondary"

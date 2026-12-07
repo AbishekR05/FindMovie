@@ -148,8 +148,16 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
       movie: activeMovie,
     };
 
-    const normalize = (s) => (s && String(s).trim().toLowerCase()) || "";
-    const guessNorm = normalize(answerText);
+    // Flexible regex normalization: lowercase, strip diacritics & punctuation, collapse repeated chars and spaces
+    const canonicalize = (s) =>
+      String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .replace(/(.)\1+/g, "$1");
+
+    const guessCanon = canonicalize(answerText);
     const guessTokens = answerText.trim().split(/\s+/).filter(Boolean);
     const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "localhost";
     const base = process.env.REACT_APP_SOCKET_URL || `http://${host}:4000`;
@@ -175,15 +183,23 @@ const PuzzleGrid = ({ movie, onSubmitGuess, onAllFound }) => {
           actual = "";
       }
 
-      const okFull = normalize(actual) === guessNorm;
-      let ok = okFull;
+      const actualCanon = canonicalize(actual);
+      let ok = actualCanon.length > 0 && actualCanon === guessCanon;
+
+      // For titles with a colon subtitle (e.g. "Indian 3: War Mode"), also accept the main title before ":"
+      if (!ok && idx === 2 && typeof actual === "string" && actual.includes(":")) {
+        const mainTitleCanon = canonicalize(actual.split(":")[0]);
+        if (mainTitleCanon.length > 0 && mainTitleCanon === guessCanon) {
+          ok = true;
+        }
+      }
 
       if (!ok && guessTokens.length === 1 && (idx === 0 || idx === 1)) {
         const guessFirstToken = guessTokens[0].toLowerCase();
         const actualFirst = (String(actual || '').split(/\s+/)[0] || '').toLowerCase();
-        if (guessFirstToken === actualFirst) {
+        if (canonicalize(guessFirstToken) === canonicalize(actualFirst)) {
           try {
-            const res = await fetch(`${base}/api/first-name-count?field=${idx===0? 'maleLead':'femaleLead'}&name=${encodeURIComponent(guessFirstToken)}`);
+            const res = await fetch(`${base}/api/first-name-count?field=${idx===0? 'maleLead':'femaleLead'}&name=${encodeURIComponent(actualFirst)}`);
             if (res.ok) {
               const j = await res.json();
               const count = Number(j && j.count) || 0;

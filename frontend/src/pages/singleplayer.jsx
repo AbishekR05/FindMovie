@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import PuzzleGrid from "../components/puzzlegrid/puzzlegrid";
+import DifficultySelect from "../components/difficultyselect/DifficultySelect";
 import { getRandomOfflineMovie } from "../utils/offlineMovies";
 
 function RefreshIcon() {
@@ -76,18 +77,11 @@ const SinglePlayer = () => {
 
         <div className="filter-bar">
           <label htmlFor="difficulty-select" className="visually-hidden">Difficulty</label>
-          <select
+          <DifficultySelect
             id="difficulty-select"
-            className="filter-select"
             value={difficulty}
-            onChange={(e) => setDifficulty(e.target.value)}
-            aria-label="Select difficulty"
-          >
-            <option value="all">All Levels</option>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="difficult">Difficult</option>
-          </select>
+            onChange={setDifficulty}
+          />
           <button type="button" onClick={handleRefresh} className="btn-secondary" style={{ padding: "8px 14px", fontSize: 14 }}>
             <RefreshIcon />
             <span>New Movie</span>
