@@ -9,8 +9,16 @@ const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
 
+const MAX_ROOM_MESSAGES = 200;
+const MAX_IN_MEMORY_ROOMS = 500;
+
+const allowedOriginsRaw = process.env.ALLOWED_ORIGINS;
+const corsOrigin = allowedOriginsRaw
+  ? allowedOriginsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+  : "*";
+
 const app = express();
-app.use(cors());
+app.use(cors({ origin: corsOrigin }));
 
 // Expose DB status as part of health so it's easy to verify Atlas connectivity
 app.get("/health", (req, res) => {
@@ -40,45 +48,44 @@ try {
   MOVIES = null;
 }
 
-// helper to pick a random movie (optionally by difficulty)
+// helper to pick a random movie (optionally by difficulty) with its true MOVIES index
 function chooseRandomMovie(difficulty) {
   if (!Array.isArray(MOVIES) || MOVIES.length === 0) return null;
-  let pool = MOVIES;
+  let pool = MOVIES.map((movie, index) => ({ movie, index }));
   if (difficulty) {
-    pool = MOVIES.filter((m) => String(m.difficulty || "").toLowerCase() === String(difficulty).toLowerCase());
+    const target = String(difficulty).toLowerCase();
+    pool = pool.filter((entry) => String(entry.movie && entry.movie.difficulty || "").toLowerCase() === target);
   }
   if (!pool || pool.length === 0) return null;
-  const idx = Math.floor(Math.random() * pool.length);
-  return { movie: pool[idx], index: idx };
+  return pool[Math.floor(Math.random() * pool.length)];
 }
+
 // API to fetch movies from the dataset loaded above
 app.get("/api/movies/random", (req, res) => {
   if (!Array.isArray(MOVIES) || MOVIES.length === 0) {
     return res.status(500).json({ error: "movies_not_available" });
   }
-  // optional difficulty filter
-  const { difficulty } = req.query;
-  let pool = MOVIES;
-  if (difficulty) pool = MOVIES.filter((m) => String(m.difficulty || "").toLowerCase() === String(difficulty).toLowerCase());
-  if (!pool || pool.length === 0) return res.status(404).json({ error: "no_movies_for_filter" });
-  const idx = Math.floor(Math.random() * pool.length);
-  res.json({ movie: pool[idx], index: idx });
+  const difficulty = typeof req.query.difficulty === "string" ? req.query.difficulty : undefined;
+  const chosen = chooseRandomMovie(difficulty);
+  if (!chosen) return res.status(404).json({ error: "no_movies_for_filter" });
+  res.json(chosen);
 });
 
 app.get("/api/movies/:index", (req, res) => {
   const idx = Number(req.params.index);
   if (!Array.isArray(MOVIES) || MOVIES.length === 0) return res.status(500).json({ error: "movies_not_available" });
-  if (!Number.isFinite(idx) || idx < 0 || idx >= MOVIES.length) return res.status(400).json({ error: "invalid_index" });
+  if (!Number.isInteger(idx) || idx < 0 || idx >= MOVIES.length) return res.status(400).json({ error: "invalid_index" });
   res.json({ movie: MOVIES[idx], index: idx });
 });
 
 // Return how many movies have a given first-name for a specified field (maleLead/femaleLead)
 app.get('/api/first-name-count', (req, res) => {
   if (!Array.isArray(MOVIES) || MOVIES.length === 0) return res.status(500).json({ error: 'movies_not_available' });
-  const field = req.query.field;
-  const name = req.query.name;
+  const field = typeof req.query.field === 'string' ? req.query.field : '';
+  const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
   if (!field || !name) return res.status(400).json({ error: 'missing_field_or_name' });
-  if (!['maleLead','femaleLead'].includes(field)) return res.status(400).json({ error: 'invalid_field' });
+  if (name.length > 64) return res.status(400).json({ error: 'name_too_long' });
+  if (!['maleLead', 'femaleLead'].includes(field)) return res.status(400).json({ error: 'invalid_field' });
   try {
     const count = nameIndex.getFirstNameCount(field, name);
     return res.json({ count });
@@ -89,7 +96,10 @@ app.get('/api/first-name-count', (req, res) => {
 });
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*", methods: ["GET", "POST"] } });
+const io = new Server(server, {
+  cors: { origin: corsOrigin, methods: ["GET", "POST"] },
+  maxHttpBufferSize: 1e5, // 100 KB cap per socket payload
+});
 console.log("Using HTTP server for Socket.IO (local dev)");
 
 const rooms = {};
@@ -109,37 +119,118 @@ function makeId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function cleanRoomId(val) {
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function cleanUsername(val) {
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (trimmed.length === 0 || trimmed.length > 32) return null;
+  return trimmed;
+}
+
+function cleanMessage(val) {
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (trimmed.length === 0 || trimmed.length > 500) return null;
+  return trimmed;
+}
+
+function createRateLimiter(maxEvents, windowMs) {
+  const hits = [];
+  return () => {
+    const now = Date.now();
+    while (hits.length > 0 && now - hits[0] > windowMs) {
+      hits.shift();
+    }
+    if (hits.length >= maxEvents) return false;
+    hits.push(now);
+    return true;
+  };
+}
+
+async function leaveCurrentRoom(socket) {
+  const prevRoomId = socketToRoom[socket.id];
+  const prevUsername = socketToUsername[socket.id];
+  if (!prevRoomId) return;
+
+  try {
+    if (db.enabled()) {
+      const roomDoc = await db.removeUserFromRoom(prevRoomId, prevUsername);
+      socket.leave(prevRoomId);
+      if (roomDoc) io.to(prevRoomId).emit("roomUpdate", roomDoc);
+    } else if (rooms[prevRoomId]) {
+      rooms[prevRoomId].users = rooms[prevRoomId].users.filter((u) => u !== prevUsername);
+      if (rooms[prevRoomId].host === prevUsername) {
+        rooms[prevRoomId].host = rooms[prevRoomId].users[0] || null;
+      }
+      socket.leave(prevRoomId);
+      io.to(prevRoomId).emit("roomUpdate", rooms[prevRoomId]);
+      if (rooms[prevRoomId].users.length === 0) {
+        delete rooms[prevRoomId];
+        console.log(`Room ${prevRoomId} deleted (empty)`);
+      }
+    }
+  } catch (err) {
+    console.error('leaveCurrentRoom error', err);
+  } finally {
+    delete socketToRoom[socket.id];
+    delete socketToUsername[socket.id];
+  }
+}
+
 io.on("connection", (socket) => {
-  // Log socket connection with origin if present to help debugging cross-device issues
   const origin = socket.handshake && socket.handshake.headers && socket.handshake.headers.origin;
   console.log("🟢 New user connected:", socket.id, "origin:", origin || "(no origin)");
 
-  socket.on("createRoom", async ({ roomId, username }) => {
+  const allowChat = createRateLimiter(20, 10_000);
+  const allowNextPuzzle = createRateLimiter(10, 10_000);
+  const allowRoomAction = createRateLimiter(10, 10_000);
+
+  socket.on("createRoom", async (payload = {}, ack) => {
     try {
+      if (!allowRoomAction()) {
+        if (typeof ack === "function") ack({ error: "rate_limited" });
+        return;
+      }
+      const roomId = cleanRoomId(payload.roomId);
+      const username = cleanUsername(payload.username);
+      if (!roomId || !username) {
+        socket.emit("error", "invalid_room_or_username");
+        if (typeof ack === "function") ack({ error: "invalid_room_or_username" });
+        return;
+      }
+
+      if (socketToRoom[socket.id] && socketToRoom[socket.id] !== roomId) {
+        await leaveCurrentRoom(socket);
+      }
+
       if (db.enabled()) {
-        const roomDoc = await db.createOrGetRoom(roomId, username);
+        const initialMovie = chooseRandomMovie();
+        const roomDoc = await db.createOrGetRoom(roomId, username, initialMovie);
         socket.join(roomId);
         socketToRoom[socket.id] = roomId;
         socketToUsername[socket.id] = username;
-        // ensure a puzzle exists for the room; if db didn't include one, pick and broadcast without persisting
-        // ensure a host field is present in the broadcasted room (non-persisted if DB doesn't have it)
-        const broadcastRoom = Object.assign({}, roomDoc);
-        if (!broadcastRoom.host) broadcastRoom.host = username;
-        if (!broadcastRoom.currentMovie) {
-          const chosen = chooseRandomMovie();
-          broadcastRoom.currentMovie = chosen;
-        }
-        io.to(roomId).emit("roomUpdate", broadcastRoom);
+        io.to(roomId).emit("roomUpdate", roomDoc);
+        if (typeof ack === "function") ack({ ok: true, room: roomDoc });
         console.log(`${username} created/joined room ${roomId} (persisted)`);
         return;
       }
+
       // fallback: in-memory
       if (!rooms[roomId]) {
+        if (Object.keys(rooms).length >= MAX_IN_MEMORY_ROOMS) {
+          socket.emit("error", "server_room_limit_reached");
+          if (typeof ack === "function") ack({ error: "server_room_limit_reached" });
+          return;
+        }
         rooms[roomId] = { users: [], messages: [], createdAt: new Date().toISOString() };
-        // choose an initial puzzle for the room
         const chosen = chooseRandomMovie();
         if (chosen) rooms[roomId].currentMovie = chosen;
-        // set creator as host for in-memory rooms
         rooms[roomId].host = username;
         console.log(`Room ${roomId} created by ${username}`);
       }
@@ -148,33 +239,46 @@ io.on("connection", (socket) => {
       socketToRoom[socket.id] = roomId;
       socketToUsername[socket.id] = username;
       io.to(roomId).emit("roomUpdate", rooms[roomId]);
+      if (typeof ack === "function") ack({ ok: true, room: rooms[roomId] });
       console.log(`${username} joined room ${roomId}`);
     } catch (err) {
       console.error('createRoom error', err);
       socket.emit('error', 'create_room_failed');
+      if (typeof ack === "function") ack({ error: 'create_room_failed' });
     }
   });
 
-  socket.on("joinRoom", async ({ roomId, username }) => {
+  socket.on("joinRoom", async (payload = {}, ack) => {
     try {
+      if (!allowRoomAction()) {
+        if (typeof ack === "function") ack({ error: "rate_limited" });
+        return;
+      }
+      const roomId = cleanRoomId(payload.roomId);
+      const username = cleanUsername(payload.username);
+      if (!roomId || !username) {
+        socket.emit("error", "invalid_room_or_username");
+        if (typeof ack === "function") ack({ error: "invalid_room_or_username" });
+        return;
+      }
+
+      if (socketToRoom[socket.id] && socketToRoom[socket.id] !== roomId) {
+        await leaveCurrentRoom(socket);
+      }
+
       if (db.enabled()) {
         const roomDoc = await db.getRoom(roomId);
         if (!roomDoc) {
           socket.emit("error", "Room not found");
+          if (typeof ack === "function") ack({ error: "room_not_found" });
           return;
         }
         const updated = await db.addUserToRoom(roomId, username);
         socket.join(roomId);
         socketToRoom[socket.id] = roomId;
         socketToUsername[socket.id] = username;
-        // include host if persisted room doesn't have one (broadcast-only)
-        const broadcastRoom = Object.assign({}, updated);
-        if (!broadcastRoom.host) broadcastRoom.host = username;
-        if (!broadcastRoom.currentMovie) {
-          const chosen = chooseRandomMovie();
-          broadcastRoom.currentMovie = chosen;
-        }
-        io.to(roomId).emit("roomUpdate", broadcastRoom);
+        io.to(roomId).emit("roomUpdate", updated);
+        if (typeof ack === "function") ack({ ok: true, room: updated });
         console.log(`${username} joined room ${roomId} (persisted)`);
         return;
       }
@@ -185,37 +289,76 @@ io.on("connection", (socket) => {
         socketToRoom[socket.id] = roomId;
         socketToUsername[socket.id] = username;
         io.to(roomId).emit("roomUpdate", rooms[roomId]);
+        if (typeof ack === "function") ack({ ok: true, room: rooms[roomId] });
         console.log(`${username} joined room ${roomId}`);
       } else {
         socket.emit("error", "Room not found");
+        if (typeof ack === "function") ack({ error: "room_not_found" });
       }
     } catch (err) {
       console.error('joinRoom error', err);
       socket.emit('error', 'join_room_failed');
+      if (typeof ack === "function") ack({ error: 'join_room_failed' });
     }
   });
 
   // Request server to pick a new puzzle for the room and broadcast it (host-only)
-  socket.on("nextPuzzle", async ({ roomId, difficulty } = {}, ack) => {
+  socket.on("nextPuzzle", async (payload = {}, ack) => {
+    const roomId = cleanRoomId(payload.roomId);
+    if (!roomId) {
+      if (typeof ack === 'function') ack({ error: 'invalid_room_id' });
+      return;
+    }
+
     try {
-
-          // Allow any client to request the next puzzle (auto-advance when solved by any player).
-          // To avoid race conditions (multiple clients finishing at almost the same time),
-          // use a simple per-room lock to ignore concurrent nextPuzzle picks for the same room.
-          if (!roomNextInProgress[roomId]) roomNextInProgress[roomId] = false;
-          if (roomNextInProgress[roomId]) {
-            if (typeof ack === 'function') ack({ error: 'busy' });
-            return;
-          }
-          roomNextInProgress[roomId] = true;
-
-      const chosen = chooseRandomMovie(difficulty);
-      if (!chosen) {
-        if (typeof ack === 'function') ack({ error: 'no_movies_available' });
+      if (!allowNextPuzzle()) {
+        if (typeof ack === 'function') ack({ error: 'rate_limited' });
         return;
       }
+
+      // Verify socket is actually a member of this room
+      if (socketToRoom[socket.id] !== roomId) {
+        if (typeof ack === 'function') ack({ error: 'not_in_room' });
+        return;
+      }
+
+      const senderUsername = socketToUsername[socket.id];
+
+      if (roomNextInProgress[roomId]) {
+        if (typeof ack === 'function') ack({ error: 'busy' });
+        return;
+      }
+      roomNextInProgress[roomId] = true;
+
       try {
-        // update in-memory room if present
+        // Enforce host-only check
+        if (db.enabled()) {
+          const roomDoc = await db.getRoom(roomId);
+          if (!roomDoc) {
+            if (typeof ack === 'function') ack({ error: 'room_not_found' });
+            return;
+          }
+          if (roomDoc.host && roomDoc.host !== senderUsername) {
+            if (typeof ack === 'function') ack({ error: 'not_host' });
+            return;
+          }
+        } else if (rooms[roomId]) {
+          if (rooms[roomId].host && rooms[roomId].host !== senderUsername) {
+            if (typeof ack === 'function') ack({ error: 'not_host' });
+            return;
+          }
+        } else {
+          if (typeof ack === 'function') ack({ error: 'room_not_found' });
+          return;
+        }
+
+        const difficulty = typeof payload.difficulty === "string" ? payload.difficulty : undefined;
+        const chosen = chooseRandomMovie(difficulty);
+        if (!chosen) {
+          if (typeof ack === 'function') ack({ error: 'no_movies_available' });
+          return;
+        }
+
         if (rooms[roomId]) {
           rooms[roomId].currentMovie = chosen;
           io.to(roomId).emit('roomUpdate', rooms[roomId]);
@@ -223,24 +366,13 @@ io.on("connection", (socket) => {
           return;
         }
 
-        // if DB is enabled, persist the currentMovie so the room doc remains authoritative
         if (db.enabled()) {
-          try {
-            const updated = await db.setCurrentMovie(roomId, chosen);
-            // broadcast full room update when we have a persisted room
-            io.to(roomId).emit('roomUpdate', updated);
-            if (typeof ack === 'function') ack({ ok: true, movie: chosen });
-            return;
-          } catch (e) {
-            console.warn('nextPuzzle: failed to persist currentMovie, falling back to broadcast', e && e.message ? e.message : e);
-          }
+          const updated = await db.setCurrentMovie(roomId, chosen);
+          io.to(roomId).emit('roomUpdate', updated);
+          if (typeof ack === 'function') ack({ ok: true, movie: chosen });
+          return;
         }
-
-        // otherwise just broadcast to the room sockets (non-persisted)
-        io.to(roomId).emit('puzzleUpdate', chosen);
-        if (typeof ack === 'function') ack({ ok: true, movie: chosen });
       } finally {
-        // release lock regardless of success/failure
         roomNextInProgress[roomId] = false;
       }
     } catch (err) {
@@ -250,8 +382,32 @@ io.on("connection", (socket) => {
   });
 
   // Accept optional acknowledgement callback as third param
-  socket.on("chatMessage", async ({ roomId, username, message }, ack) => {
+  socket.on("chatMessage", async (payload = {}, ack) => {
     try {
+      if (!allowChat()) {
+        if (typeof ack === "function") ack({ error: "rate_limited" });
+        return;
+      }
+
+      const roomId = cleanRoomId(payload.roomId);
+      const message = cleanMessage(payload.message);
+      if (!roomId || !message) {
+        if (typeof ack === "function") ack({ error: "invalid_message" });
+        return;
+      }
+
+      // Verify room membership and derive sender from server-side socket mapping
+      if (socketToRoom[socket.id] !== roomId) {
+        if (typeof ack === "function") ack({ error: "not_in_room" });
+        return;
+      }
+
+      const username = socketToUsername[socket.id];
+      if (!username) {
+        if (typeof ack === "function") ack({ error: "unauthorized" });
+        return;
+      }
+
       const saved = {
         id: makeId(),
         username,
@@ -268,6 +424,9 @@ io.on("connection", (socket) => {
 
       if (rooms[roomId]) {
         rooms[roomId].messages.push(saved);
+        if (rooms[roomId].messages.length > MAX_ROOM_MESSAGES) {
+          rooms[roomId].messages = rooms[roomId].messages.slice(-MAX_ROOM_MESSAGES);
+        }
         io.to(roomId).emit("newMessage", saved);
         if (typeof ack === "function") ack(saved);
       } else if (typeof ack === "function") {
@@ -281,68 +440,48 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", async () => {
     console.log("🔴 User disconnected:", socket.id);
-    const roomId = socketToRoom[socket.id];
-    const username = socketToUsername[socket.id];
-    if (roomId) {
-      try {
-        if (db.enabled()) {
-          const roomDoc = await db.removeUserFromRoom(roomId, username);
-          socket.leave(roomId);
-          io.to(roomId).emit("roomUpdate", roomDoc);
-        } else if (rooms[roomId]) {
-          rooms[roomId].users = rooms[roomId].users.filter((u) => u !== username);
-          socket.leave(roomId);
-          io.to(roomId).emit("roomUpdate", rooms[roomId]);
-          if (rooms[roomId].users.length === 0) {
-            delete rooms[roomId];
-            console.log(`Room ${roomId} deleted (empty)`);
-          }
-        }
-      } catch (err) {
-        console.error('disconnect cleanup error', err);
-      }
-    }
-    delete socketToRoom[socket.id];
-    delete socketToUsername[socket.id];
+    await leaveCurrentRoom(socket);
   });
 
-  // WebRTC signaling helpers
-  // join-room: join a socket.io room and notify other peers
-  socket.on("join-room", (roomId, userName) => {
+  // WebRTC signaling helpers (restricted to sockets already in the room)
+  socket.on("join-room", (roomIdRaw, userNameRaw) => {
+    const roomId = cleanRoomId(roomIdRaw);
+    if (!roomId || socketToRoom[socket.id] !== roomId) return;
     socket.join(roomId);
-    console.log(`${userName} joined ${roomId}`);
-    // notify other peers in the room that a new user joined
+    const label = cleanUsername(userNameRaw) || socketToUsername[socket.id] || socket.id;
+    console.log(`${label} joined voice in ${roomId}`);
     socket.to(roomId).emit("user-joined", socket.id);
   });
 
-  // Forward SDP offers to other peers in the room
+  socket.on("leave-room", (roomIdRaw) => {
+    const roomId = cleanRoomId(roomIdRaw);
+    if (!roomId || !socket.rooms.has(roomId)) return;
+    socket.to(roomId).emit("user-left", socket.id);
+  });
+
   socket.on("offer", (data) => {
-    // data should include { roomId, from, offer }
-    if (data && data.roomId) {
-      socket.to(data.roomId).emit("offer", data);
+    const roomId = data && cleanRoomId(data.roomId);
+    if (roomId && socket.rooms.has(roomId)) {
+      socket.to(roomId).emit("offer", data);
     }
   });
 
-  // Forward SDP answers to other peers in the room
   socket.on("answer", (data) => {
-    // data should include { roomId, from, answer }
-    if (data && data.roomId) {
-      socket.to(data.roomId).emit("answer", data);
+    const roomId = data && cleanRoomId(data.roomId);
+    if (roomId && socket.rooms.has(roomId)) {
+      socket.to(roomId).emit("answer", data);
     }
   });
 
-  // Forward ICE candidates to other peers in the room
   socket.on("ice-candidate", (data) => {
-    // data should include { roomId, from, candidate }
-    if (data && data.roomId) {
-      socket.to(data.roomId).emit("ice-candidate", data.candidate || data);
+    const roomId = data && cleanRoomId(data.roomId);
+    if (roomId && socket.rooms.has(roomId)) {
+      socket.to(roomId).emit("ice-candidate", data.candidate || data);
     }
   });
 });
 
 // bind to 0.0.0.0 so the server is reachable from other devices on the LAN
-// bind to 0.0.0.0 so the server is reachable from other devices on the LAN
-// handle startup errors (EADDRINUSE etc.) with a helpful message
 server.on("error", (err) => {
   console.error("Server error during startup:", err && err.code ? `${err.code} - ${err.message}` : err);
   process.exit(1);

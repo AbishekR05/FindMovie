@@ -5,7 +5,7 @@ let roomsCol = null;
 
 async function init(uri, dbName = 'findmovie') {
   if (!uri) return;
-  client = new MongoClient(uri, { useNewUrlParser: true, useUnifiedTopology: true });
+  client = new MongoClient(uri);
   await client.connect();
   const db = client.db(dbName);
   roomsCol = db.collection('rooms');
@@ -17,12 +17,20 @@ function enabled() {
   return !!roomsCol;
 }
 
-async function createOrGetRoom(roomId, username) {
+async function createOrGetRoom(roomId, username, initialMovie = null) {
   if (!roomsCol) return null;
+  const onInsert = {
+    roomId,
+    host: username,
+    createdAt: new Date().toISOString(),
+    messages: [],
+  };
+  if (initialMovie) onInsert.currentMovie = initialMovie;
+
   await roomsCol.updateOne(
     { roomId },
     {
-      $setOnInsert: { roomId, createdAt: new Date().toISOString(), messages: [] },
+      $setOnInsert: onInsert,
       $addToSet: { users: username },
     },
     { upsert: true }
@@ -43,14 +51,23 @@ async function addUserToRoom(roomId, username) {
 
 async function addMessageToRoom(roomId, message) {
   if (!roomsCol) return null;
-  await roomsCol.updateOne({ roomId }, { $push: { messages: message } });
+  await roomsCol.updateOne(
+    { roomId },
+    { $push: { messages: { $each: [message], $slice: -200 } } }
+  );
   return message;
 }
 
 async function removeUserFromRoom(roomId, username) {
   if (!roomsCol) return null;
   await roomsCol.updateOne({ roomId }, { $pull: { users: username } });
-  return roomsCol.findOne({ roomId });
+  const updated = await roomsCol.findOne({ roomId });
+  if (updated && updated.host === username) {
+    const nextHost = Array.isArray(updated.users) && updated.users.length > 0 ? updated.users[0] : null;
+    await roomsCol.updateOne({ roomId }, { $set: { host: nextHost } });
+    updated.host = nextHost;
+  }
+  return updated;
 }
 
 async function setCurrentMovie(roomId, currentMovie) {
@@ -67,4 +84,5 @@ module.exports = {
   addUserToRoom,
   addMessageToRoom,
   removeUserFromRoom,
+  setCurrentMovie,
 };

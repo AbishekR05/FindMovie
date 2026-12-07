@@ -31,4 +31,3 @@ npm start
 Authentication for `/api/admin/rooms*` accepts `ADMIN_TOKEN` via:
 - `Authorization: Bearer <token>` header
 - `x-admin-token` header
-- `?adminToken=<token>` query parameter

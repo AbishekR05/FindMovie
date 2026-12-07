@@ -1,14 +1,20 @@
 // Simple admin backend scaffold
 // Usage: set MONGODB_URI and ADMIN_TOKEN environment variables, then run `node server.js`
 
+const crypto = require('crypto');
 const express = require('express');
 const { MongoClient } = require('mongodb');
 const cors = require('cors');
 require('dotenv').config();
 
+const allowedOriginsRaw = process.env.ADMIN_CORS_ORIGINS;
+const corsOrigin = allowedOriginsRaw
+  ? allowedOriginsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+  : '*';
+
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: corsOrigin }));
+app.use(express.json({ limit: '64kb' }));
 
 const MONGODB_URI = process.env.MONGODB_URI;
 const DB_NAME = process.env.MONGODB_DBNAME || 'findmovie';
@@ -33,7 +39,7 @@ async function initDb() {
     dbError = 'missing_mongodb_uri';
     return;
   }
-  client = new MongoClient(MONGODB_URI, { useNewUrlParser: true, useUnifiedTopology: true });
+  client = new MongoClient(MONGODB_URI);
   try {
     await client.connect();
     const db = client.db(DB_NAME);
@@ -48,9 +54,16 @@ async function initDb() {
   }
 }
 
+function tokensMatch(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 function requireAdmin(req, res) {
   if (!ADMIN_TOKEN) return res.status(503).json({ error: 'admin_not_configured' });
-  // Accept token via header x-admin-token, query param adminToken, or Authorization: Bearer <token>
+  // Accept token via Authorization: Bearer <token> or x-admin-token header (never query string)
   let token = null;
   try {
     const authHeader = req.headers['authorization'] || req.headers['Authorization'];
@@ -60,16 +73,16 @@ function requireAdmin(req, res) {
   } catch (e) {
     // ignore
   }
-  if (!token) token = req.headers['x-admin-token'] || req.query.adminToken;
+  if (!token && typeof req.headers['x-admin-token'] === 'string') {
+    token = req.headers['x-admin-token'].trim();
+  }
 
-  // simple masked logging to help debug without leaking the token
-  const mask = (s) => (typeof s === 'string' && s.length > 4 ? `${s.slice(0,2)}...${s.slice(-2)}` : s);
   if (!token) {
     console.warn('⚠️ Admin access attempted without token from', req.ip || req.headers['x-forwarded-for'] || 'unknown');
     return res.status(401).json({ error: 'unauthorized', reason: 'missing_token' });
   }
-  if (token !== ADMIN_TOKEN) {
-    console.warn(`⚠️ Admin token mismatch (provided=${mask(token)} expected=${mask(ADMIN_TOKEN)}) from ${req.ip || req.headers['x-forwarded-for'] || 'unknown'}`);
+  if (!tokensMatch(token, ADMIN_TOKEN)) {
+    console.warn('⚠️ Admin token mismatch from', req.ip || req.headers['x-forwarded-for'] || 'unknown');
     return res.status(401).json({ error: 'unauthorized', reason: 'invalid_token' });
   }
   return null;
@@ -81,7 +94,13 @@ app.get('/api/admin/rooms', async (req, res) => {
   if (!roomsCol) return res.status(500).json({ error: 'db_not_connected' });
   try {
     const docs = await roomsCol.find({}).project({ roomId: 1, users: 1, messages: 1, createdAt: 1, host: 1 }).toArray();
-    const list = docs.map(r => ({ roomId: r.roomId, users: r.users || [], createdAt: r.createdAt || null, messagesCount: (r.messages && r.messages.length) || 0, host: r.host || null }));
+    const list = docs.map((r) => ({
+      roomId: r.roomId,
+      users: r.users || [],
+      createdAt: r.createdAt || null,
+      messagesCount: (r.messages && r.messages.length) || 0,
+      host: r.host || null,
+    }));
     return res.json({ rooms: list });
   } catch (err) {
     console.error('admin/rooms error', err);
@@ -105,7 +124,8 @@ app.get('/api/admin/rooms/:roomId/messages', async (req, res) => {
   if (bad) return;
   if (!roomsCol) return res.status(500).json({ error: 'db_not_connected' });
   try {
-    const roomId = req.params.roomId;
+    const roomId = typeof req.params.roomId === 'string' ? req.params.roomId.trim() : '';
+    if (!roomId || roomId.length > 64) return res.status(400).json({ error: 'invalid_room_id' });
     const room = await roomsCol.findOne({ roomId });
     if (!room) return res.status(404).json({ error: 'room_not_found' });
     return res.json({ messages: room.messages || [] });
@@ -118,7 +138,6 @@ app.get('/api/admin/rooms/:roomId/messages', async (req, res) => {
 const PORT = process.env.ADMIN_PORT || 5000;
 
 initDb().catch((e) => console.error('admin db init failed', e));
-// better crash handling and startup log
 process.on('unhandledRejection', (reason) => console.error('Unhandled Rejection at:', reason));
 
 app.listen(PORT, () => {

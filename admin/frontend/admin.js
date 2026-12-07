@@ -21,8 +21,8 @@
     currentRoom.textContent = '';
     setLoading(roomsList, true);
     try {
-      const q = token ? `?adminToken=${encodeURIComponent(token)}` : '';
-      const res = await fetch(`${base}/api/admin/rooms${q}`);
+      const headers = token ? { 'x-admin-token': token } : {};
+      const res = await fetch(`${base}/api/admin/rooms`, { headers });
       const data = await res.json();
       if (!res.ok) throw new Error(data && data.error ? data.error : 'Failed to fetch rooms');
       renderRooms(data.rooms || []);
@@ -58,8 +58,8 @@
     currentRoom.textContent = `— ${roomId}`;
     setLoading(messagesList, true);
     try {
-      const q = token ? `?adminToken=${encodeURIComponent(token)}` : '';
-      const res = await fetch(`${base}/api/admin/rooms/${encodeURIComponent(roomId)}/messages${q}`);
+      const headers = token ? { 'x-admin-token': token } : {};
+      const res = await fetch(`${base}/api/admin/rooms/${encodeURIComponent(roomId)}/messages`, { headers });
       const data = await res.json();
       if (!res.ok) throw new Error(data && data.error ? data.error : 'Failed to fetch messages');
       renderMessages(data.messages || []);
