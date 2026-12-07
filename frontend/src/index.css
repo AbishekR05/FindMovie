@@ -1,61 +1,75 @@
 :root {
-  --bg: #FAF7F2;
+  --bg: #DF2C14;
   --surface: #FFFFFF;
-  --surface-muted: #F3EFE6;
-  --surface-hover: #FFFDF8;
-  --header-bg: rgba(255, 255, 255, 0.92);
-  --ink: #18181B;
-  --ink-muted: #52525B;
-  --border: #E4DFD5;
-  --border-strong: #18181B;
-  --lip-color: #18181B;
-  --accent: #FBBF24;
-  --accent-hover: #F59E0B;
-  --accent-ink: #271A00;
+  --surface-muted: #F4F4F5;
+  --surface-hover: #F8FAFC;
+  --header-bg: #FFFFFF;
+  --ink: #0B0B0D;
+  --ink-muted: #3F3F46;
+  --hero-title: #FFFFFF;
+  --hero-sub: #FFFFFF;
+  --kicker-bg: #0B0B0D;
+  --kicker-ink: #FFFFFF;
+  --border: #D4D4D8;
+  --border-strong: #0B0B0D;
+  --lip-color: #0B0B0D;
+  --accent: #0B0B0D;
+  --accent-hover: #27272A;
+  --accent-ink: #FFFFFF;
+  --gold: #0B0B0D;
+  --gold-hover: #27272A;
+  --gold-ink: #FFFFFF;
   --success: #16A34A;
   --success-bg: #DCFCE7;
   --success-ink: #14532D;
   --danger: #DC2626;
   --danger-bg: #FEE2E2;
   --danger-ink: #7F1D1D;
-  --warn-bg: #FEF3C7;
-  --warn-ink: #B45309;
-  --cell-hover: #FFFBEB;
-  --ticket-head-bg: #18181B;
+  --warn-bg: #F4F4F5;
+  --warn-ink: #0B0B0D;
+  --cell-hover: #F4F4F5;
+  --ticket-head-bg: #0B0B0D;
   --font-display: 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
-  --shadow-card: 0 2px 10px rgba(24, 24, 27, 0.05);
+  --shadow-card: 0 4px 0 #0B0B0D;
   --shadow-tile: 0 4px 0 var(--lip-color);
 }
 
 [data-theme="dark"] {
-  --bg: #111115;
-  --surface: #1A1A21;
-  --surface-muted: #24242D;
-  --surface-hover: #21212A;
-  --header-bg: rgba(26, 26, 33, 0.9);
-  --ink: #F4F4F5;
+  --bg: #0B0B0F;
+  --surface: #16161E;
+  --surface-muted: #22222E;
+  --surface-hover: #1E1E28;
+  --header-bg: #16161E;
+  --ink: #FFFFFF;
   --ink-muted: #A1A1AA;
-  --border: #2E2E3A;
-  --border-strong: #4A4A5A;
-  --lip-color: #09090C;
-  --accent: #FBBF24;
+  --hero-title: #FFFFFF;
+  --hero-sub: #D4D4D8;
+  --kicker-bg: #FFB000;
+  --kicker-ink: #0B0B0D;
+  --border: #2E2E3D;
+  --border-strong: #4B4B60;
+  --lip-color: #000000;
+  --accent: #FFB000;
   --accent-hover: #F59E0B;
-  --accent-ink: #18181B;
+  --accent-ink: #0B0B0D;
+  --gold: #FF432E;
+  --gold-hover: #DF2C14;
+  --gold-ink: #FFFFFF;
   --success: #22C55E;
-  --success-bg: #132F20;
+  --success-bg: #133524;
   --success-ink: #BBF7D0;
-  --danger: #EF4444;
+  --danger: #FF432E;
   --danger-bg: #3A1518;
   --danger-ink: #FECACA;
-  --warn-bg: #382B10;
+  --warn-bg: #362A10;
   --warn-ink: #FCD34D;
-  --cell-hover: #25231C;
-  --ticket-head-bg: #0B0B0F;
-  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --cell-hover: #272216;
+  --ticket-head-bg: #050507;
+  --shadow-card: 0 4px 0 #000000;
 }
 
 *,
@@ -72,6 +86,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
+  overflow-x: hidden;
   transition: background-color 180ms ease, color 180ms ease;
 }
 
@@ -426,11 +441,24 @@ select:focus-visible,
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .site-header { padding: 8px 10px 0; }
-  .site-header-inner { padding: 8px 12px; }
-  .site-logo { font-size: 17px; }
-  .nav-link { padding: 6px 10px; font-size: 13px; }
-  .single-topbar { justify-content: center; text-align: center; }
+  .site-header-inner { padding: 8px 12px; gap: 8px; }
+  .site-logo { font-size: 16px; gap: 8px; padding: 4px; }
+  .site-logo-mark { width: 30px; height: 30px; }
+  .site-nav { gap: 6px; }
+  .nav-link { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .single-wrapper { padding: 18px 12px 36px; }
+  .single-topbar { justify-content: center; text-align: center; padding: 12px; }
   .single-heading { text-align: center; width: 100%; }
+  .filter-bar { width: 100%; justify-content: center; }
+  .filter-select { flex: 1; min-width: 120px; }
+  .movie-stage-card { padding: 20px 14px 24px; }
+}
+
+@media (max-width: 420px) {
+  .site-header-inner { padding: 8px 10px; }
+  .site-logo { font-size: 15px; gap: 6px; }
+  .nav-link { padding: 6px 8px; font-size: 12px; }
+  .theme-toggle { width: 32px; height: 32px; }
 }

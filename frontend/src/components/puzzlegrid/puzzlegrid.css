@@ -258,15 +258,33 @@
 
 @media (max-width: 520px) {
   .grid-2x2 {
-    grid-template-columns: repeat(2, 132px);
+    grid-template-columns: repeat(2, minmax(112px, 138px));
     gap: 12px;
   }
   .cell {
-    width: 132px;
-    height: 132px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
     border-radius: 16px;
   }
   .initial {
-    font-size: 46px;
+    font-size: 44px;
+  }
+  .cell-label {
+    bottom: 9px;
+    font-size: 10px;
+  }
+  .answer-input {
+    padding: 12px 92px 12px 12px;
+    font-size: 14px;
+  }
+  .answer-submit {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .puzzle-toast {
+    max-width: 88vw;
+    white-space: normal;
+    text-align: center;
   }
 }

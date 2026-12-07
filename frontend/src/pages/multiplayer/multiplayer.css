@@ -531,14 +531,57 @@
   text-align: center;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .game-layout {
     grid-template-columns: 1fr;
   }
   .puzzle-panel {
     order: -1;
   }
+  .left-rail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
   .chat-container {
-    height: 300px;
+    grid-column: 1 / -1;
+    height: 290px;
+  }
+}
+
+@media (max-width: 640px) {
+  .multi-page {
+    padding: 16px 12px 36px;
+  }
+  .lobby-card {
+    padding: 22px 16px;
+  }
+  .lobby-title {
+    font-size: 24px;
+  }
+  .room-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+  .room-identity {
+    justify-content: space-between;
+  }
+  .room-topbar .filter-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .room-topbar .filter-select {
+    flex: 1;
+  }
+  .left-rail {
+    grid-template-columns: 1fr;
+  }
+  .puzzle-wrapper {
+    padding: 20px 14px 24px;
+  }
+  .chat-container {
+    height: 270px;
   }
 }
